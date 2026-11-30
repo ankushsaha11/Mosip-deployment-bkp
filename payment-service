@@ -3,48 +3,22 @@
 Dockerfile
 -----------
 
+cat > Dockerfile <<'EOF'
+FROM eclipse-temurin:11-jre
 
-# =========================================================
-# Stage 1: Build  (Java 11 – matches <java.version>11 in pom.xml)
-# =========================================================
-FROM maven:3.9-eclipse-temurin-11 AS build
+ENV TZ=UTC
+RUN groupadd -r mosip && useradd -r -g mosip -d /opt/svg mosip \
+ && mkdir -p /opt/svg && chown -R mosip:mosip /opt/svg
 
-WORKDIR /build
+WORKDIR /opt/svg
+COPY --chown=mosip:mosip target/svg-uid-payment-service-1.0.0.jar /opt/svg/svg-uid-payment-service.jar
 
-# Cache dependencies (re-downloaded only when pom.xml changes)
-COPY pom.xml .
-RUN mvn -B -q dependency:go-offline || true
+USER mosip
+EXPOSE 7082
 
-# Build
-COPY src ./src
-RUN mvn -B clean package -DskipTests
-
-# Copy the Spring Boot executable jar (svg-uid-payment-service-1.0.0.jar)
-RUN cp target/svg-uid-payment-service-*.jar /build/app.jar
-
-# =========================================================
-# Stage 2: Runtime  (same Java 11)
-# =========================================================
-FROM eclipse-temurin:11-jre-jammy
-
-# No SPRING_PROFILES_ACTIVE here: falls back to spring.profiles.default=local.
-# Set the profile per environment in the Deployment instead.
-ENV TZ=Asia/Kolkata \
-    JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -Djava.security.egd=file:/dev/./urandom"
-
-RUN groupadd -r app && useradd -r -g app -d /app app \
-    && mkdir -p /app /opt/config /opt/logs \
-    && chown -R app:app /app /opt/config /opt/logs
-
-WORKDIR /app
-COPY --from=build --chown=app:app /build/app.jar /app/app.jar
-
-USER app
-
-# server.port=8082 (application-local / application-sandbox)
-EXPOSE 8082
-
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
+# JVM flags come from the JDK_JAVA_OPTIONS env var set in the Deployment
+ENTRYPOINT ["java", "-jar", "/opt/svg/svg-uid-payment-service.jar"]
+EOF
 
 
 
@@ -57,7 +31,7 @@ ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
 
 1. Deployment manifest
 
-APWRD-Server-VM01@APWRD-Server-VM:~/svg/svg-uid-payment-manifests$ cat payment-service-deployment.yaml
+cat > payment-service-deployment.yaml <<'EOF'
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -83,45 +57,42 @@ spec:
   template:
     metadata:
       labels:
+        app.kubernetes.io/component: mosip
         app.kubernetes.io/instance: payment-service
         app.kubernetes.io/name: payment-service
-        app.kubernetes.io/component: mosip
     spec:
       containers:
         - name: payment-service
-          image: apwrd2/paymentservice:09102026-1_DEV
+          image: apwrd2/paymentservice:uat-30112026
           imagePullPolicy: Always
           ports:
             - name: spring-service
-              containerPort: 8082
+              containerPort: 7082
               protocol: TCP
           env:
             - name: JDK_JAVA_OPTIONS
               value: "-Xms256M -Xmx750M"
             - name: SPRING_PROFILES_ACTIVE
-              value: "sandbox"
+              value: "uat"
             - name: SPRING_CONFIG_ADDITIONAL_LOCATION
               value: "file:/config/"
-          volumeMounts:
-            - name: app-config
-              mountPath: /config
-              readOnly: true
           startupProbe:
             tcpSocket:
-              port: 8082
+              port: 7082
             periodSeconds: 10
+            timeoutSeconds: 1
             failureThreshold: 30
-          readinessProbe:
-            tcpSocket:
-              port: 8082
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 6
           livenessProbe:
             tcpSocket:
-              port: 8082
+              port: 7082
             initialDelaySeconds: 40
             periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 6
+          readinessProbe:
+            tcpSocket:
+              port: 7082
+            periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 6
           resources:
@@ -131,39 +102,67 @@ spec:
             limits:
               cpu: 500m
               memory: 1500Mi
+          volumeMounts:
+            - name: app-config
+              mountPath: /config
+              readOnly: true
       volumes:
         - name: app-config
           secret:
             secretName: payment-service-config
+            defaultMode: 0444
+      dnsPolicy: ClusterFirst
       restartPolicy: Always
       terminationGracePeriodSeconds: 30
-      dnsPolicy: ClusterFirst
-
+EOF
 
 
 2. Secret manifest
 
+cat > payment-service-secret.yaml <<'EOF'
 apiVersion: v1
 kind: Secret
 metadata:
   name: payment-service-config
   namespace: prereg
+  labels:
+    app.kubernetes.io/component: mosip
+    app.kubernetes.io/instance: payment-service
+    app.kubernetes.io/managed-by: kubectl
+    app.kubernetes.io/name: payment-service
 type: Opaque
 stringData:
-  application-sandbox.properties: |
+  application-uat.properties: |
+    # ---- Database (fill in once mosip_govpay and its login are ready) ----
     spring.datasource.url=jdbc:postgresql://postgres-postgresql.postgres:5432/mosip_govpay
     spring.datasource.username=postgres
-    spring.datasource.password=x6W4F8li3v
-    govpay.username=<GOVPAY_USERNAME>
-    govpay.password=<GOVPAY_PASSWORD>
-    payment.security.api-key=local-dev-key
-    payment.security.callback-allowed-ips=127.0.0.1,0:0:0:0:0:0:0:1
+    spring.datasource.password=cFp2MmlDejNRcQ==
+
+    # ---- GovPay gateway ----
+    govpay.request-url=http://10.181.1.55/govpay/request
+    govpay.payment-page-base-url=http://10.181.1.55/payment
+    govpay.username=CRUID2_API@gov.vc
+    govpay.password=5vEg4B6$Xx5B
+    govpay.inbound.username=govPayInboundUser
+    govpay.inbound.password=#P@ssw0rd1
+
+    # ---- Citizen redirect pages ----
+    govpay.citizen-error-page=https://cruiduat.gov.vc/payment/error
+    govpay.citizen-return-page=https://cruiduat.gov.vc/payment/return
+
+    # ---- CORS (UAT origins only) ----
+    mosip.security.origins=https://cruiduat.gov.vc,https://prereg.cruiduat.gov.vc,https://api-internal.cruiduat.gov.vc
+
+    # ---- Reduce SQL noise in UAT ----
+    spring.jpa.show-sql=false
+EOF
 
 
 
 
 3. Service manifest
 
+cat > payment-service-svc.yaml <<'EOF'
 apiVersion: v1
 kind: Service
 metadata:
@@ -179,18 +178,19 @@ spec:
   ports:
     - name: http
       port: 80
-      targetPort: 8082
+      targetPort: 7082
       protocol: TCP
   selector:
     app.kubernetes.io/instance: payment-service
     app.kubernetes.io/name: payment-service
-  sessionAffinity: None
+EOF
 
 
 
 
 4. Virtual service manifest
 
+cat > payment-service-virtualservice.yaml <<'EOF'
 apiVersion: networking.istio.io/v1beta1
 kind: VirtualService
 metadata:
@@ -207,11 +207,7 @@ spec:
   gateways:
     - istio-system/internal
   http:
-    - headers:
-        request:
-          set:
-            x-forwarded-proto: https
-      match:
+    - match:
         - uri:
             prefix: /v1/payment
       route:
@@ -219,13 +215,18 @@ spec:
             host: payment-service
             port:
               number: 80
+      headers:
+        request:
+          set:
+            x-forwarded-proto: https
+EOF
 
 
 
-To build : mvn clean package -DskipTests
+To build : mvn clean package -Dmaven.test.skip=true
 ----------
 
 
 
-Docker build : docker build -t apwrd2/paymentservice:14102026_DEV .
+Docker build : docker build -t apwrd2/paymentservice:uat-30112026 .
 --------------
