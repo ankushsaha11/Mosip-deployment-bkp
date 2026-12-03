@@ -265,7 +265,7 @@ This removes three things from the old command:
 Everything else in the Dockerfile stays as it is.
 
 
-Rebuild and deploy
+Rebuild and deploy :
 
 On APWRD-Server-VM:
 
