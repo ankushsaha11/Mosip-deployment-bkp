@@ -150,5 +150,11 @@ status:
 
 
 
-To Build : mvn clean install -Dmaven.test.skip=true -Dgpg.skip=true -Dmaven.javadoc.skip=true 
+To Build : 
 ----------
+
+
+Grenada-Server-VM-user@Grenada-Server-VM:~/svg-uat/svg-uid-registration-processor
+mvn -f registration-processor/pom.xml -pl registration-processor-core,workflow-engine/registration-processor-workflow-manager-service -am clean package -DskipTests -Dmaven.javadoc.skip=true
+
+
