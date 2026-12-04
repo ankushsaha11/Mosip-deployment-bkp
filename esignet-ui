@@ -2,11 +2,11 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   annotations:
-    deployment.kubernetes.io/revision: "1"
+    deployment.kubernetes.io/revision: "4"
     meta.helm.sh/release-name: oidc-ui
     meta.helm.sh/release-namespace: esignet
-  creationTimestamp: "2026-05-20T08:44:56Z"
-  generation: 1
+  creationTimestamp: "2026-11-21T04:22:26Z"
+  generation: 4
   labels:
     app.kubernetes.io/component: mosip
     app.kubernetes.io/instance: oidc-ui
@@ -15,8 +15,8 @@ metadata:
     helm.sh/chart: oidc-ui-1.4.1
   name: oidc-ui
   namespace: esignet
-  resourceVersion: "33931421"
-  uid: a512d9cf-a540-44a5-ac2e-b11965b2611b
+  resourceVersion: "17003401"
+  uid: 0069c3c4-038f-4ba7-b720-879ae9d6bad9
 spec:
   progressDeadlineSeconds: 600
   replicas: 1
@@ -32,12 +32,15 @@ spec:
     type: RollingUpdate
   template:
     metadata:
+      annotations:
+        cattle.io/timestamp: "2026-11-21T07:55:07Z"
       creationTimestamp: null
       labels:
         app.kubernetes.io/instance: oidc-ui
         app.kubernetes.io/managed-by: Helm
         app.kubernetes.io/name: oidc-ui
         helm.sh/chart: oidc-ui-1.4.1
+      namespace: esignet
     spec:
       affinity:
         podAntiAffinity:
@@ -137,19 +140,19 @@ spec:
 status:
   availableReplicas: 1
   conditions:
-  - lastTransitionTime: "2026-05-20T08:45:37Z"
-    lastUpdateTime: "2026-05-20T08:45:37Z"
+  - lastTransitionTime: "2026-11-21T08:37:08Z"
+    lastUpdateTime: "2026-11-21T08:47:24Z"
+    message: ReplicaSet "oidc-ui-cdc49c45" has successfully progressed.
+    reason: NewReplicaSetAvailable
+    status: "True"
+    type: Progressing
+  - lastTransitionTime: "2026-11-28T10:16:01Z"
+    lastUpdateTime: "2026-11-28T10:16:01Z"
     message: Deployment has minimum availability.
     reason: MinimumReplicasAvailable
     status: "True"
     type: Available
-  - lastTransitionTime: "2026-05-20T08:44:56Z"
-    lastUpdateTime: "2026-05-20T08:45:37Z"
-    message: ReplicaSet "oidc-ui-5b4d8c7d7d" has successfully progressed.
-    reason: NewReplicaSetAvailable
-    status: "True"
-    type: Progressing
-  observedGeneration: 1
+  observedGeneration: 4
   readyReplicas: 1
   replicas: 1
   updatedReplicas: 1
