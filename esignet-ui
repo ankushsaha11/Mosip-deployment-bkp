@@ -159,5 +159,5 @@ status:
 
 
 
-To build : docker build -t esignet-ui:06072026-1_DEV .
+To build : docker build -t apwrd2/esignet-ui:uat-04122026-1.4.1 .
 ----------
